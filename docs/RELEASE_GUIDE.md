@@ -18,7 +18,7 @@ eas env:create --environment preview    --name EXPO_PUBLIC_API_URL --value https
 Use `https://`. An `http://` URL still builds (cleartext is switched on automatically, with a
 warning) but sends passwords and attendance data unencrypted — acceptable only on a trusted LAN.
 
-The committed `.env` is for local development only (`expo start`).
+`.env` is local-only and gitignored (copy `.env.example` to start). EAS builds never see it; they use the `eas env` values above.
 
 ## 2. Build
 
