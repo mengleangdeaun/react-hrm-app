@@ -79,12 +79,4 @@ export const notificationApi = {
         });
         return response.data;
     },
-
-    /**
-     * Fetch active team celebrations (Birthdays & Work Anniversaries)
-     */
-    getCelebrations: async () => {
-        const response = await apiClient.get('/employee-app/celebrations');
-        return response.data;
-    },
 };

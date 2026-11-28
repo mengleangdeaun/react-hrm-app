@@ -1,121 +1,143 @@
 import React, { useState } from 'react';
-import {
-    View,
-    Pressable,
-    Alert,
-} from 'react-native';
+import { View, Pressable, Alert } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
-import { Send, MessageSquare, Check } from 'lucide-react-native';
-import { StyleSheet } from 'react-native-unistyles';
+import { Send, MessageSquare, ThumbsUp, ThumbsDown } from 'lucide-react-native';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { AppShell } from '../../../components/common/AppShell';
 import { AppCard } from '../../../components/common/AppCard';
 import { AppInput } from '../../../components/common/AppInput';
 import { AppButton } from '../../../components/common/AppButton';
 import { useTranslation } from '../../../context/LanguageContext';
 import { profileApi } from '../../../api/profile';
+import { getApiErrorMessage } from '../../../api/client';
+
+type FeedbackType = 'positive' | 'negative';
+const MESSAGE_MAX = 1000; // Same limit as the PWA form
 
 export const FeedbackScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     const { t } = useTranslation();
+    const { theme } = useUnistyles();
     const styles = stylesheet;
 
-    const [subject, setSubject] = useState('');
+    const [type, setType] = useState<FeedbackType>('positive');
     const [message, setMessage] = useState('');
-    const [isAnonymous, setIsAnonymous] = useState(false);
+    const [recommendation, setRecommendation] = useState('');
+    const [messageError, setMessageError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleSubmit = async () => {
-        if (!subject.trim() || !message.trim()) {
-            Alert.alert(t('required', 'Required'), t('enter_subject_and_feedback', 'Please enter a subject and your feedback details.'));
+        const trimmed = message.trim();
+        if (!trimmed) {
+            setMessageError(t('feedback_message_required', 'Please enter your feedback message'));
             return;
         }
+        if (trimmed.length > MESSAGE_MAX) {
+            setMessageError(t('message_max_length', 'Message cannot exceed {{max}} characters', { max: MESSAGE_MAX }));
+            return;
+        }
+        setMessageError(null);
 
         setIsSubmitting(true);
         try {
-            await profileApi.submitFeedback({
-                message: `[${subject.trim()}] ${message.trim()}`,
-                comment: message.trim(),
-                category: isAnonymous ? 'anonymous_suggestion' : 'suggestion',
+            await profileApi.submitCompanyFeedback({
+                type,
+                message: trimmed,
+                recommendation: recommendation.trim() || undefined,
             });
             Alert.alert(
-                t('feedback_submitted', 'Feedback Submitted! 🙏'),
+                t('feedback_submitted', 'Feedback Submitted!'),
                 t('feedback_submitted_desc', 'Thank you for your valuable feedback. HR management will review it shortly.'),
                 [{ text: t('ok', 'OK'), onPress: () => navigation.goBack() }]
             );
         } catch (err: any) {
             Alert.alert(
                 t('error', 'Error'),
-                err?.response?.data?.message || err?.message || t('submit_feedback_failed', 'Failed to submit feedback. Please try again.')
+                getApiErrorMessage(err, t('submit_feedback_failed', 'Failed to submit feedback. Please try again.'))
             );
         } finally {
             setIsSubmitting(false);
         }
     };
 
+    const typeOption = (value: FeedbackType, label: string, Icon: typeof ThumbsUp) => {
+        const selected = type === value;
+        const tone = value === 'positive' ? 'success' : 'danger';
+        return (
+            <Pressable
+                key={value}
+                onPress={() => setType(value)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={label}
+                style={({ pressed }: { pressed: boolean }) => [
+                    styles.typeOption,
+                    selected && {
+                        backgroundColor: theme.colors.status[`${tone}Subtle`],
+                        borderColor: theme.colors.status[`${tone}Border`],
+                    },
+                    pressed && { opacity: 0.8 },
+                ]}
+            >
+                <Icon size={20} color={selected ? theme.colors.statusText[tone] : theme.colors.textSecondary} />
+                <Text variant="label" style={{ color: selected ? theme.colors.statusText[tone] : theme.colors.textSecondary }}>
+                    {label}
+                </Text>
+            </Pressable>
+        );
+    };
+
     return (
-        <AppShell title={t('suggestion_and_feedback', 'Suggestion & Feedback')} onBack={() => navigation.goBack()}>
+        <AppShell title={t('company_feedback', 'Company Feedback')} onBack={() => navigation.goBack()}>
             <AppCard variant="surface" style={styles.card}>
                 <View style={styles.headerInfoRow}>
                     <View style={styles.iconBadge}>
-                        <MessageSquare color="#2563EB" size={20} />
+                        <MessageSquare color={theme.colors.statusText.info} size={20} />
                     </View>
                     <View style={styles.headerTextWrapper}>
-                        <Text style={styles.cardTitle}>
-                            {t('share_your_thoughts', 'Share Your Thoughts')}
-                        </Text>
-                        <Text style={styles.cardSub}>
-                            {t('help_us_improve', 'Help us improve our workplace and operations.')}
+                        <Text variant="h3">{t('your_voice_matters', 'Your Voice Matters')}</Text>
+                        <Text variant="bodySmall" color="secondary">
+                            {t('feedback_anonymous_desc', 'Your feedback is completely anonymous and helps us improve.')}
                         </Text>
                     </View>
                 </View>
 
-                {/* Subject Input */}
-                <AppInput
-                    label={t('topic_subject', 'Topic / Subject')}
-                    value={subject}
-                    onChangeText={setSubject}
-                    placeholder={t('subject_placeholder', 'e.g., Office cafeteria menu suggestion')}
-                />
+                <Text variant="label" style={styles.question}>
+                    {t('categorize_feedback', 'How would you categorize your feedback?')}
+                </Text>
+                <View style={styles.typeRow} accessibilityRole="radiogroup">
+                    {typeOption('positive', t('positive', 'Positive'), ThumbsUp)}
+                    {typeOption('negative', t('negative', 'Negative'), ThumbsDown)}
+                </View>
 
-                {/* Detailed Feedback */}
                 <AppInput
-                    label={t('detailed_feedback', 'Detailed Feedback')}
+                    label={t('feedback_message', 'Feedback Message')}
                     value={message}
-                    onChangeText={setMessage}
-                    placeholder={t('feedback_placeholder', 'Provide your constructive feedback or suggestions...')}
+                    onChangeText={(text) => {
+                        setMessage(text);
+                        if (messageError) setMessageError(null);
+                    }}
+                    placeholder={t('feedback_placeholder', "Tell us what's on your mind...")}
                     multiline
                     numberOfLines={5}
+                    error={messageError}
+                    helperText={`${message.trim().length}/${MESSAGE_MAX}`}
                 />
 
-                {/* Anonymous Toggle */}
-                <Pressable
-                    style={({ pressed }: { pressed: boolean }) => [
-                        styles.checkboxRow,
-                        pressed && { opacity: 0.75 },
-                    ]}
-                    onPress={() => setIsAnonymous(!isAnonymous)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isAnonymous }}
-                >
-                    <View style={[styles.checkbox, isAnonymous && styles.checkboxChecked]}>
-                        {isAnonymous && <Check color="#FFFFFF" size={12} />}
-                    </View>
-                    <View style={styles.checkboxLabelWrapper}>
-                        <Text style={styles.checkboxLabel}>
-                            {t('submit_anonymously', 'Submit Anonymously')}
-                        </Text>
-                        <Text style={styles.checkboxSub}>
-                            {t('anonymous_desc', 'Your name and employee ID will not be attached to this submission.')}
-                        </Text>
-                    </View>
-                </Pressable>
+                <AppInput
+                    label={t('recommendation', 'Recommendation')}
+                    value={recommendation}
+                    onChangeText={setRecommendation}
+                    placeholder={t('recommendation_placeholder', "Any suggestions for improvement? We'd love to hear your ideas.")}
+                    multiline
+                    numberOfLines={3}
+                />
 
-                {/* Submit Action */}
                 <View style={styles.submitWrapper}>
                     <AppButton
                         title={t('submit_feedback', 'Submit Feedback')}
                         onPress={handleSubmit}
                         loading={isSubmitting}
-                        icon={<Send color="#FFFFFF" size={18} />}
+                        icon={<Send color={theme.colors.onSolid} size={18} />}
                     />
                 </View>
             </AppCard>
@@ -125,75 +147,47 @@ export const FeedbackScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
 const stylesheet = StyleSheet.create((theme) => ({
     card: {
-        marginTop: 6,
+        marginTop: theme.spacing.xs,
     },
     headerInfoRow: {
         flexDirection: 'row',
-        gap: 12,
+        gap: theme.spacing.md,
         alignItems: 'center',
-        marginBottom: 18,
+        marginBottom: theme.spacing.xl,
     },
     iconBadge: {
         width: 44,
         height: 44,
-        borderRadius: 14,
+        borderRadius: theme.borderRadius.md,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: 'rgba(37, 99, 235, 0.12)',
+        backgroundColor: theme.colors.status.infoSubtle,
     },
     headerTextWrapper: {
         flex: 1,
     },
-    cardTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: theme.colors.textPrimary,
+    question: {
+        marginBottom: theme.spacing.sm,
     },
-    cardSub: {
-        fontSize: 12,
-        marginTop: 2,
-        lineHeight: 16,
-        color: theme.colors.textSecondary,
+    typeRow: {
+        flexDirection: 'row',
+        gap: theme.spacing.md,
+        marginBottom: theme.spacing.lg,
     },
-    checkboxRow: {
+    typeOption: {
+        flex: 1,
+        minHeight: theme.sizes.touchTargetMin,
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 12,
-        borderRadius: 12,
-        marginTop: 4,
-        marginBottom: 16,
-        gap: 12,
-        backgroundColor: theme.colors.surfaceSubtle,
-    },
-    checkbox: {
-        width: 22,
-        height: 22,
-        borderRadius: 6,
-        borderWidth: 2,
-        borderColor: theme.colors.border,
-        backgroundColor: 'transparent',
         justifyContent: 'center',
-        alignItems: 'center',
-    },
-    checkboxChecked: {
-        borderColor: theme.colors.primary,
-        backgroundColor: theme.colors.primary,
-    },
-    checkboxLabelWrapper: {
-        flex: 1,
-    },
-    checkboxLabel: {
-        fontSize: 13,
-        fontWeight: '700',
-        color: theme.colors.textPrimary,
-    },
-    checkboxSub: {
-        fontSize: 11,
-        marginTop: 1,
-        lineHeight: 14,
-        color: theme.colors.textSecondary,
+        gap: theme.spacing.sm,
+        paddingVertical: theme.spacing.md,
+        borderRadius: theme.borderRadius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface,
     },
     submitWrapper: {
-        marginTop: 6,
+        marginTop: theme.spacing.xs,
     },
 }));

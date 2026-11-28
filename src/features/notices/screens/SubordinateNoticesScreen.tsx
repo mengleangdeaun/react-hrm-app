@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
     View,
     ScrollView,
@@ -7,7 +7,8 @@ import {
     Alert,
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { startOfWeek, endOfWeek, startOfMonth, subWeeks } from 'date-fns';
 import * as Haptics from 'expo-haptics';
 import { AppText as Text } from '../../../components/AppText';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -27,12 +28,43 @@ import {
     TrendingUp,
     Calendar,
     FileText,
+    Search,
 } from 'lucide-react-native';
 import { format, formatDateDisplay } from '../../../utils/dateTime';
 
 import { useTranslation } from '../../../context/LanguageContext';
 import { HeaderIconButton } from '../../../components/common/AppHeader';
 import { AppShell } from '../../../components/common/AppShell';
+
+const PAGE_SIZE = 15; // Same page size as the PWA
+type DateRangeId = 'all' | 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month';
+
+/** `start_date`/`end_date` (yyyy-MM-dd) for a preset, weeks starting Monday like the PWA. */
+function rangeFor(id: DateRangeId): { start_date?: string; end_date?: string } {
+    const day = (d: Date) => format(d, 'yyyy-MM-dd');
+    const now = new Date();
+    switch (id) {
+        case 'today':
+            return { start_date: day(now), end_date: day(now) };
+        case 'yesterday': {
+            const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+            return { start_date: day(y), end_date: day(y) };
+        }
+        case 'this_week':
+            return { start_date: day(startOfWeek(now, { weekStartsOn: 1 })), end_date: day(now) };
+        case 'last_week': {
+            const lastWeek = subWeeks(now, 1);
+            return {
+                start_date: day(startOfWeek(lastWeek, { weekStartsOn: 1 })),
+                end_date: day(endOfWeek(lastWeek, { weekStartsOn: 1 })),
+            };
+        }
+        case 'this_month':
+            return { start_date: day(startOfMonth(now)), end_date: day(now) };
+        default:
+            return {};
+    }
+}
 
 export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     const { t } = useTranslation();
@@ -50,6 +82,24 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
 
     const [selectedSubordinateId, setSelectedSubordinateId] = useState<number | null>(null);
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [dateRange, setDateRange] = useState<DateRangeId>('all');
+    const [searchText, setSearchText] = useState('');
+    const [search, setSearch] = useState('');
+
+    // Query the server once typing pauses, not on every keystroke
+    useEffect(() => {
+        const id = setTimeout(() => setSearch(searchText.trim()), 400);
+        return () => clearTimeout(id);
+    }, [searchText]);
+
+    const DATE_RANGES: { id: DateRangeId; label: string }[] = [
+        { id: 'all', label: t('all', 'All') },
+        { id: 'today', label: t('today', 'Today') },
+        { id: 'yesterday', label: t('yesterday', 'Yesterday') },
+        { id: 'this_week', label: t('this_week', 'This Week') },
+        { id: 'last_week', label: t('last_week', 'Last Week') },
+        { id: 'this_month', label: t('this_month', 'This Month') },
+    ];
 
     // Create Notice Modal State
     const [createModalVisible, setCreateModalVisible] = useState<boolean>(false);
@@ -67,29 +117,52 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
         },
     });
 
-    // 2. Fetch Notices Feed
+    // 2. Fetch Notices Feed, a page at a time (the server returns 10 per page unless asked)
     const {
-        data: notices = [],
+        data,
         isLoading,
-        isFetching,
+        isRefetching,
+        isFetchingNextPage,
+        hasNextPage,
+        fetchNextPage,
         refetch,
-    } = useQuery<SubordinateNotice[]>({
-        queryKey: queryKeys.notifications.subordinateNotices(selectedSubordinateId ?? undefined, selectedCategory),
-        queryFn: async () => {
-            const params: any = {};
+    } = useInfiniteQuery({
+        queryKey: [
+            ...queryKeys.notifications.subordinateNotices(selectedSubordinateId ?? undefined, selectedCategory),
+            dateRange,
+            search,
+        ],
+        queryFn: async ({ pageParam }) => {
+            const params: any = { page: pageParam, per_page: PAGE_SIZE, ...rangeFor(dateRange) };
             if (selectedSubordinateId) params.employee_id = selectedSubordinateId;
             if (selectedCategory !== 'all') params.type = selectedCategory;
+            if (search) params.search = search;
 
             const res = await noticeApi.getNotices(params);
-            return Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+            const items: SubordinateNotice[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+            return {
+                items,
+                page: pageParam,
+                lastPage: Number(res?.meta?.last_page ?? pageParam),
+                total: Number(res?.meta?.total ?? res?.metrics?.total ?? items.length),
+            };
         },
+        initialPageParam: 1,
+        getNextPageParam: (last) => (last.page < last.lastPage ? last.page + 1 : undefined),
     });
+
+    const notices = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
+    const totalCount = data?.pages[0]?.total ?? 0;
+
+    const onEndReached = useCallback(() => {
+        if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
     // 3. Create Notice Mutation
     const createMutation = useMutation({
         mutationFn: noticeApi.createNotice,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+            queryClient.invalidateQueries({ queryKey: ['subordinateNotices'] });
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             Alert.alert(
                 t('notice_recorded', 'Notice Recorded'),
@@ -105,9 +178,10 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
     });
 
     const onRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
-        await queryClient.invalidateQueries({ queryKey: queryKeys.notifications.subordinates });
-        refetch();
+        await Promise.all([
+            refetch(),
+            queryClient.invalidateQueries({ queryKey: queryKeys.notifications.subordinates }),
+        ]);
     };
 
     const handleCreateNotice = () => {
@@ -211,6 +285,40 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
 
     const listHeader = (
         <View>
+            <AppInput
+                value={searchText}
+                onChangeText={setSearchText}
+                placeholder={t('search_subordinates', 'Search personnel name...')}
+                icon={<Search color={theme.colors.textSecondary} size={18} />}
+                autoCorrect={false}
+            />
+
+            {/* Date range presets */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryBar}>
+                {DATE_RANGES.map((range) => (
+                    <Pressable
+                        key={range.id}
+                        style={({ pressed }: { pressed: boolean }) => [
+                            styles.categoryChip,
+                            dateRange === range.id && styles.categoryChipActive,
+                            pressed && { opacity: 0.8 },
+                        ]}
+                        onPress={() => setDateRange(range.id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: dateRange === range.id }}
+                    >
+                        <Text
+                            style={[
+                                styles.categoryChipText,
+                                dateRange === range.id && styles.categoryChipTextActive,
+                            ]}
+                        >
+                            {range.label}
+                        </Text>
+                    </Pressable>
+                ))}
+            </ScrollView>
+
             {/* Horizontal Subordinates Selector */}
             {subordinates.length > 0 && (
                 <View style={styles.subordinateSection}>
@@ -287,6 +395,12 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
                     </Pressable>
                 ))}
             </View>
+
+            {!isLoading && notices.length > 0 && (
+                <Text variant="caption" color="secondary" style={styles.totalText}>
+                    {t('notices_total', '{{count}} notices', { count: totalCount })}
+                </Text>
+            )}
         </View>
     );
 
@@ -332,11 +446,14 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
                     keyExtractor={keyExtractor}
                     ListHeaderComponent={listHeader}
                     ListEmptyComponent={emptyComponent}
+                    ListFooterComponent={isFetchingNextPage ? <ListSkeleton count={1} /> : null}
+                    onEndReached={onEndReached}
+                    onEndReachedThreshold={0.5}
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={{ paddingBottom: 24 }}
                     refreshControl={
                         <RefreshControl
-                            refreshing={isFetching && !isLoading}
+                            refreshing={isRefetching && !isFetchingNextPage}
                             onRefresh={onRefresh}
                             tintColor={theme.colors.brand}
                         />
@@ -520,6 +637,9 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row',
         gap: theme.spacing.xs + 2,
         marginBottom: theme.spacing.md,
+    },
+    totalText: {
+        marginBottom: theme.spacing.sm,
     },
     categoryChip: {
         paddingHorizontal: theme.spacing.md,

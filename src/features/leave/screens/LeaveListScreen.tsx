@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
     View,
     ScrollView,
@@ -20,6 +20,7 @@ import { HeaderIconButton } from '../../../components/common/AppHeader';
 import { LeaveListSkeleton } from '../../../components/common/Skeletons';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { leaveApi, LeaveBalance, LeaveRequest } from '../../../api/leave';
+import { profileApi } from '../../../api/profile';
 import { queryKeys } from '../../../api/queryKeys';
 import { syncQueue } from '../../../offline/syncQueue';
 import { isNetworkError } from '../../../api/client';
@@ -46,14 +47,19 @@ import {
 // -------------------------------------------------------------
 // Main Screen: LeaveListScreen
 // -------------------------------------------------------------
-export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+export const LeaveListScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
     const insets = useSafeAreaInsets();
     const { t } = useTranslation();
     const { theme } = useUnistyles();
     const styles = stylesheet;
     const queryClient = useQueryClient();
 
-    const [activeTab, setActiveTab] = useState<'my_requests' | 'approvals'>('my_requests');
+    const requestedTab = route?.params?.tab === 'approvals' ? 'approvals' : 'my_requests';
+    const [activeTab, setActiveTab] = useState<'my_requests' | 'approvals'>(requestedTab);
+    // A notification can open this screen again with a different tab while it is already mounted
+    useEffect(() => {
+        if (route?.params?.tab) setActiveTab(requestedTab);
+    }, [route?.params?.tab, requestedTab]);
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [selectedLeaveTypeId, setSelectedLeaveTypeId] = useState<number | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -66,11 +72,12 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     const [rejectionReason, setRejectionReason] = useState('');
     const [isSubmittingReject, setIsSubmittingReject] = useState(false);
 
+    // Failures throw (no .catch to []) so React Query keeps the last good, persisted data offline
     // Query 1: Balances
     const { data: leaveBalances = [] } = useQuery<LeaveBalance[]>({
         queryKey: queryKeys.leave.balances,
         queryFn: async () => {
-            const balRes = await leaveApi.getMyBalances().catch(() => null);
+            const balRes = await leaveApi.getMyBalances();
             if (Array.isArray(balRes)) return balRes;
             if (Array.isArray(balRes?.balances)) return balRes.balances;
             return [];
@@ -82,11 +89,23 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     const { data: managerApprovals = [] } = useQuery<LeaveRequest[]>({
         queryKey: queryKeys.leave.approvals,
         queryFn: async () => {
-            const appRes = await leaveApi.getManagerApprovals().catch(() => null);
+            const appRes = await leaveApi.getManagerApprovals();
             return Array.isArray(appRes?.data) ? appRes.data : Array.isArray(appRes) ? appRes : [];
         },
         staleTime: 1000 * 60 * 3,
     });
+
+    // Same cached query as the Profile screen; decides whether top-management-only requests are actionable
+    const { data: profile } = useQuery({
+        queryKey: queryKeys.auth.profile,
+        queryFn: profileApi.getProfileEmployee,
+        staleTime: 1000 * 60 * 10,
+    });
+    const isTopManagement = !!profile?.is_top_management;
+    const canActOn = useCallback(
+        (req: LeaveRequest | null) => !req?.requires_top_management || isTopManagement,
+        [isTopManagement]
+    );
 
     const pendingApprovalsCount = useMemo(() => {
         return managerApprovals.filter(
@@ -146,10 +165,11 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     }, [activeTab, refetchMyRequests, queryClient]);
 
     const onRefresh = useCallback(() => {
-        refetch();
+        // Approvals feed both the tab badge and the approvals list, so it always refreshes; my requests only when shown
+        if (activeTab === 'my_requests') refetchMyRequests();
         queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
         queryClient.invalidateQueries({ queryKey: queryKeys.leave.approvals });
-    }, [refetch, queryClient]);
+    }, [activeTab, refetchMyRequests, queryClient]);
 
     // Filter computation
     const filteredRequests = useMemo(() => {
@@ -255,8 +275,8 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             setDetailItem(null);
-            refetch();
             queryClient.invalidateQueries({ queryKey: queryKeys.leave.all });
+            queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
             Alert.alert(t('cancelled', 'Cancelled'), t('leave_cancelled_desc', 'Leave application cancelled successfully.'));
         };
 
@@ -333,7 +353,6 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             setDetailItem(null);
-            refetch();
             queryClient.invalidateQueries({ queryKey: queryKeys.leave.approvals });
             queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
             Alert.alert(t('approved', 'Approved'), t('leave_approved_desc', 'Leave request approved successfully.'));
@@ -419,7 +438,6 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             setRejectingItem(null);
             setRejectionReason('');
-            refetch();
             queryClient.invalidateQueries({ queryKey: queryKeys.leave.approvals });
             queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
             Alert.alert(t('rejected', 'Rejected'), t('leave_rejected_desc', 'Leave request has been rejected.'));
@@ -459,10 +477,11 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                     onApprove={handleApproveRequest}
                     onReject={setRejectingItem}
                     onOpenDetail={setDetailItem}
+                    canAct={canActOn(item)}
                 />
             );
         },
-        [activeTab, t, handleApproveRequest]
+        [activeTab, t, handleApproveRequest, canActOn]
     );
 
     const listHeader = useMemo(() => (
@@ -792,6 +811,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                 onCancelRequest={handleCancelRequest}
                 onApproveRequest={handleApproveRequest}
                 onRejectRequest={(req) => setRejectingItem(req)}
+                canAct={canActOn(detailItem)}
             />
 
             {/* Manager Rejection Reason Bottom Sheet */}

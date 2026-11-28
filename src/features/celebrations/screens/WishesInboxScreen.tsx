@@ -2,7 +2,7 @@ import React, { useCallback, memo } from 'react';
 import { View, RefreshControl } from 'react-native';
 import { Image } from 'expo-image';
 import { FlashList } from '@shopify/flash-list';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { AppText as Text } from '../../../components/AppText';
 import { Gift, Cake, Sparkles } from 'lucide-react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -93,7 +93,6 @@ export const WishesInboxScreen: React.FC<{ navigation: any }> = ({ navigation })
     const { t, locale } = useTranslation();
     const { theme } = useUnistyles();
     const styles = stylesheet;
-    const queryClient = useQueryClient();
 
     const {
         data: wishes = [],
@@ -106,9 +105,8 @@ export const WishesInboxScreen: React.FC<{ navigation: any }> = ({ navigation })
     });
 
     const handleRefresh = useCallback(async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.celebrations.myWishes });
-        refetch();
-    }, [queryClient, refetch]);
+        await refetch();
+    }, [refetch]);
 
     const renderItem = useCallback(
         ({ item }: { item: WishItem }) => (

@@ -42,27 +42,28 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     const theme = isDark ? darkTheme : lightTheme;
     const key = (status || '').toLowerCase();
 
+    // Text uses statusText.*: the bright status.* inks fall below AA (2.3:1) on their light tints.
     const STATUS_MAP: Record<string, { bg: string; text: string; defaultLabel: string }> = {
-        approved: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'APPROVED' },
-        present: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'PRESENT' },
-        positive: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'POSITIVE' },
-        active: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'ACTIVE' },
-        completed: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'COMPLETED' },
-        passed: { bg: theme.colors.status.successSubtle, text: theme.colors.status.success, defaultLabel: 'PASSED' },
+        approved: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'APPROVED' },
+        present: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'PRESENT' },
+        positive: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'POSITIVE' },
+        active: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'ACTIVE' },
+        completed: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'COMPLETED' },
+        passed: { bg: theme.colors.status.successSubtle, text: theme.colors.statusText.success, defaultLabel: 'PASSED' },
 
         pending: { bg: theme.colors.status.warningSubtle, text: theme.colors.statusText.warning, defaultLabel: 'PENDING' },
         warning: { bg: theme.colors.status.warningSubtle, text: theme.colors.statusText.warning, defaultLabel: 'WARNING' },
         holiday: { bg: theme.colors.status.warningSubtle, text: theme.colors.statusText.warning, defaultLabel: 'HOLIDAY' },
         late: { bg: theme.colors.status.warningSubtle, text: theme.colors.statusText.warning, defaultLabel: 'LATE' },
 
-        rejected: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'REJECTED' },
-        cancelled: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'CANCELLED' },
-        absent: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'ABSENT' },
-        inactive: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'INACTIVE' },
-        failed: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'FAILED' },
+        rejected: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'REJECTED' },
+        cancelled: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'CANCELLED' },
+        absent: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'ABSENT' },
+        inactive: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'INACTIVE' },
+        failed: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'FAILED' },
 
-        day_off: { bg: theme.colors.status.dangerSubtle, text: theme.colors.status.danger, defaultLabel: 'DAY OFF' },
-        progress: { bg: theme.colors.status.infoSubtle, text: theme.colors.status.info, defaultLabel: 'IN PROGRESS' },
+        day_off: { bg: theme.colors.status.dangerSubtle, text: theme.colors.statusText.danger, defaultLabel: 'DAY OFF' },
+        progress: { bg: theme.colors.status.infoSubtle, text: theme.colors.statusText.info, defaultLabel: 'IN PROGRESS' },
     };
 
     const config = STATUS_MAP[key] || {

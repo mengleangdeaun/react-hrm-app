@@ -42,7 +42,6 @@ export const queryKeys = {
     notifications: {
         all: ['notificationsList'] as const,
         list: ['notificationsList'] as const,
-        celebrations: ['celebrationsList'] as const,
         announcement: (id: string | number) =>
             ['announcementDetail', id] as const,
         subordinateNotices: (subordinateId?: string | number, category?: string) =>

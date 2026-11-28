@@ -32,6 +32,8 @@ import {
     Send,
     Clock,
     Cake,
+    MessageSquare,
+    ChevronRight,
 } from 'lucide-react-native';
 
 import { formatDateDisplay } from '../../../utils/dateTime';
@@ -53,10 +55,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
     // Query with 10-minute cache & robust response unwrapping
     const { data: profileData, refetch } = useQuery<ProfileData>({
         queryKey: queryKeys.auth.profile,
-        queryFn: async () => {
-            const res = await profileApi.getProfile();
-            return res?.data?.employee || res?.employee || res?.data || res;
-        },
+        queryFn: profileApi.getProfileEmployee,
         staleTime: 1000 * 60 * 10,
         placeholderData: user
             ? ({
@@ -352,6 +351,25 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                         </Text>
                     </View>
                 </View>
+            </View>
+
+            <Text style={styles.sectionHeaderTitle}>{t('more', 'More')}</Text>
+            <View style={styles.infoCard}>
+                <Pressable
+                    style={({ pressed }: { pressed: boolean }) => [styles.infoRow, pressed && { opacity: 0.7 }]}
+                    onPress={() => navigation.navigate('Feedback')}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('company_feedback', 'Company Feedback')}
+                >
+                    <View style={styles.iconBox}>
+                        <MessageSquare color={theme.colors.textSecondary} size={18} />
+                    </View>
+                    <View style={styles.infoTextGroup}>
+                        <Text style={styles.infoValue}>{t('company_feedback', 'Company Feedback')}</Text>
+                        <Text style={styles.infoLabel}>{t('feedback_anonymous_desc', 'Your feedback is completely anonymous and helps us improve.')}</Text>
+                    </View>
+                    <ChevronRight color={theme.colors.textMuted} size={18} />
+                </Pressable>
             </View>
 
             {/* Security Sign-Out Button */}

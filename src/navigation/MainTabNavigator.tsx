@@ -133,6 +133,7 @@ function ProfileStack() {
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="ProfileMain" getComponent={lazyScreens.Profile} />
             <Stack.Screen name="Settings" getComponent={lazyScreens.Settings} />
+            <Stack.Screen name="Feedback" getComponent={lazyScreens.Feedback} />
             <Stack.Screen name="OnboardingTour" getComponent={lazyScreens.Onboarding} />
             <Stack.Screen name="AppTour" getComponent={lazyScreens.Onboarding} />
         </Stack.Navigator>

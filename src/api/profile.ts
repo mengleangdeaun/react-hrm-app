@@ -66,6 +66,15 @@ export const profileApi = {
     },
 
     /**
+     * The employee record from /profile, whatever envelope the server wraps it in.
+     * Shared by every `queryKeys.auth.profile` query so they cache the same shape.
+     */
+    getProfileEmployee: async (): Promise<ProfileData> => {
+        const res = await profileApi.getProfile();
+        return res?.data?.employee || res?.employee || res?.data || res;
+    },
+
+    /**
      * Upload new profile avatar image
      */
     uploadAvatar: async (imageUri: string) => {
@@ -111,6 +120,14 @@ export const profileApi = {
      */
     submitFeedback: async (data: { message?: string; category?: string; rating?: number; comment?: string; device_info?: any }) => {
         const response = await apiClient.post('/employee-app/app-feedback', data);
+        return response.data;
+    },
+
+    /**
+     * Anonymous workplace feedback for HR (stored without the employee's identity)
+     */
+    submitCompanyFeedback: async (data: { type: 'positive' | 'negative'; message: string; recommendation?: string }) => {
+        const response = await apiClient.post('/employee-app/feedback', data);
         return response.data;
     },
 };

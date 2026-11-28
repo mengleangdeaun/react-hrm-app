@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { formatDateDisplay } from '../../../utils/dateTime';
 import { quizApi, QuizItem } from '../../../api/quiz';
 import { useAppTheme } from '../../../context/ThemeContext';
@@ -156,7 +156,6 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     const { t } = useTranslation();
     const { theme } = useUnistyles();
     const styles = stylesheet;
-    const queryClient = useQueryClient();
 
     const [activeTab, setActiveTab] = useState<QuizTabId>('active');
 
@@ -179,9 +178,8 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     });
 
     const onRefresh = useCallback(async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all });
-        refetch();
-    }, [queryClient, refetch]);
+        await refetch();
+    }, [refetch]);
 
     const activeQuizzes = useMemo(
         () => quizzes.filter((q) => q.status === 'in_progress' || q.status === 'available'),

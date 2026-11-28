@@ -10,6 +10,7 @@ import {
     ChevronRight,
     Check,
     X,
+    Shield,
 } from 'lucide-react-native';
 import { AppText as Text } from '../AppText';
 import { StatusBadge } from '../common/StatusBadge';
@@ -128,9 +129,11 @@ export interface ManagerApprovalCardProps {
     onApprove: (id: number) => void;
     onReject: (item: LeaveRequest) => void;
     onOpenDetail: (req: LeaveRequest) => void;
+    /** False when the request needs top management and the viewer is not; the server would refuse */
+    canAct?: boolean;
 }
 
-export const ManagerApprovalCard = memo(({ item, t, onApprove, onReject, onOpenDetail }: ManagerApprovalCardProps) => {
+export const ManagerApprovalCard = memo(({ item, t, onApprove, onReject, onOpenDetail, canAct = true }: ManagerApprovalCardProps) => {
     const { theme } = useUnistyles();
     const styles = stylesheet;
 
@@ -194,6 +197,14 @@ export const ManagerApprovalCard = memo(({ item, t, onApprove, onReject, onOpenD
             )}
 
             {/* Quick Manager Actions */}
+            {!canAct ? (
+                <View style={styles.topManagementNote}>
+                    <Shield size={14} color={theme.colors.statusText.warning} />
+                    <Text variant="caption" style={styles.topManagementNoteText}>
+                        {t('only_top_management_can_act', 'Only Top Management can approve or reject this request')}
+                    </Text>
+                </View>
+            ) : (
             <View style={styles.approvalActionRow}>
                 <Pressable
                     style={({ pressed }: { pressed: boolean }) => [
@@ -221,6 +232,7 @@ export const ManagerApprovalCard = memo(({ item, t, onApprove, onReject, onOpenD
                     <Text style={styles.approveActionText}>{t('approve', 'Approve')}</Text>
                 </Pressable>
             </View>
+            )}
         </Pressable>
     );
 });
@@ -395,6 +407,20 @@ const stylesheet = StyleSheet.create((theme) => ({
         marginTop: theme.spacing.xs,
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
+    },
+    topManagementNote: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.sm,
+        marginTop: theme.spacing.sm,
+        paddingVertical: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.md,
+        borderRadius: theme.borderRadius.md,
+        backgroundColor: theme.colors.status.warningSubtle,
+    },
+    topManagementNoteText: {
+        flex: 1,
+        color: theme.colors.statusText.warning,
     },
     rejectActionBtn: {
         flex: 1,

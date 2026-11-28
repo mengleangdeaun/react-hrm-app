@@ -10,6 +10,7 @@ import {
     InteractionManager,
 } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import * as Application from 'expo-application';
 import * as Camera from 'expo-camera';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
@@ -640,8 +641,10 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
                 {/* Footer App Version Info */}
                 <View style={styles.footerInfo}>
                     <Info color={theme.colors.textSecondary} size={15} />
+                    {/* The installed build, not the server's PWA version: support needs to know what is on the phone */}
                     <Text style={styles.footerText}>
-                        SCCG APP • {t('version', 'Version')} {pwaInfo?.version || '1.1.1'}
+                        SCCG APP • {t('version', 'Version')} {Application.nativeApplicationVersion ?? '—'}
+                        {Application.nativeBuildVersion ? ` (${Application.nativeBuildVersion})` : ''}
                     </Text>
                 </View>
 

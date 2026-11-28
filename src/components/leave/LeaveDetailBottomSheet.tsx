@@ -25,6 +25,8 @@ export interface LeaveDetailBottomSheetProps {
     onCancelRequest: (id: number) => void;
     onApproveRequest: (id: number) => void;
     onRejectRequest: (item: LeaveRequest) => void;
+    /** False when the request needs top management and the viewer is not */
+    canAct?: boolean;
 }
 
 export const LeaveDetailBottomSheet: FC<LeaveDetailBottomSheetProps> = ({
@@ -36,6 +38,7 @@ export const LeaveDetailBottomSheet: FC<LeaveDetailBottomSheetProps> = ({
     onCancelRequest,
     onApproveRequest,
     onRejectRequest,
+    canAct = true,
 }) => {
     const { theme } = useUnistyles();
     const styles = stylesheet;
@@ -56,7 +59,8 @@ export const LeaveDetailBottomSheet: FC<LeaveDetailBottomSheetProps> = ({
         }).catch(() => null);
     };
 
-    const footerNode = isPending ? (
+    // A manager who may not act gets no footer; the card already says why
+    const footerNode = isPending && (!isManagerView || canAct) ? (
         <View style={styles.detailFooterContainer}>
             {isManagerView ? (
                 <View style={styles.detailManagerActionRow}>

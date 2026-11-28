@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import { Alert } from 'react-native';
 import { User } from '../types';
+import { useTranslation } from './LanguageContext';
 import { AUTH_TOKEN_KEY, USER_DATA_KEY, apiClient, authEvents } from '../api/client';
 import { storage, secureStorage, getOnboardingCompleted, setOnboardingCompleted } from '../utils/storage';
 import { getDeviceId } from '../utils/device';
@@ -36,15 +38,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [token, setToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(false);
+    const { t } = useTranslation();
+    const tRef = useRef(t);
+    tRef.current = t;
 
     useEffect(() => {
         checkStoredAuth();
         secureStorage.removeItem(LEGACY_BIOMETRIC_CREDENTIAL_KEY).catch(() => {});
 
-        // Listen for 401 Unauthorized from API layer and reset React auth state immediately
+        // Server rejected the token: sign out and drop the cached data, as a manual logout does, so the
+        // next person on a shared phone never sees this employee's records.
         const unsubscribe = authEvents.subscribeUnauthorized(() => {
+            clearOfflineQueryCache().catch(() => {});
             setToken(null);
             setUser(null);
+            Alert.alert(tRef.current('session_expired', 'Session expired. Please log in again.'));
         });
 
         return () => {
@@ -187,12 +195,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const logout = async (options?: { clearOfflineQueue?: boolean }) => {
         setIsLoading(true);
         try {
-            // 1. Notify backend to revoke session token (attempt employee-app then attendance prefix)
-            apiClient.post('/employee-app/logout')
-                .catch(() => apiClient.post('/attendance/logout'))
-                .catch(() => {});
+            // No server call: the employee's auth_token is shared with their PWA session and printed QR
+            // badge, so the backend has no per-device session to revoke.
 
-            // 2. Clear query caches (memory + disk). Offline mutation queue is preserved by default
+            // Clear query caches (memory + disk). Offline mutation queue is preserved by default
             // to ensure un-synced punches and records are never lost on sign-out.
             const cleanupTasks: Promise<any>[] = [
                 clearOfflineQueryCache(),

@@ -37,6 +37,8 @@ export interface LeaveRequest {
     reason: string;
     status: 'pending' | 'approved' | 'rejected' | 'cancelled';
     rejection_reason?: string | null;
+    /** Only top management may approve or reject; the server refuses anyone else */
+    requires_top_management?: boolean;
     attachments?: string[];
     created_at?: string;
     employee_name?: string;

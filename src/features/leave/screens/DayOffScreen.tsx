@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback } from 'react';
+﻿import React, { useState, useCallback, useEffect } from 'react';
 import {
     View,
     TouchableOpacity,
@@ -60,6 +60,10 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
 
     const initialTab = route?.params?.tab === 'approvals' ? 'approvals' : 'my';
     const [activeTab, setActiveTab] = useState<'my' | 'approvals'>(initialTab);
+    // A notification can open this screen again with a different tab while it is already mounted
+    useEffect(() => {
+        if (route?.params?.tab) setActiveTab(initialTab);
+    }, [route?.params?.tab, initialTab]);
     const [showForm, setShowForm] = useState(false);
 
     // Form State
@@ -170,7 +174,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('day_off_offline_saved_desc', 'Day-off request saved offline â€¢ Will sync automatically once connected.')
+                    t('day_off_offline_saved_desc', 'Day-off request saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -225,7 +229,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('approve_offline_saved_desc', 'Approval saved offline â€¢ Will sync automatically once connected.')
+                    t('approve_offline_saved_desc', 'Approval saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -282,7 +286,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('reject_offline_saved_desc', 'Rejection saved offline â€¢ Will sync automatically once connected.')
+                    t('reject_offline_saved_desc', 'Rejection saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -336,7 +340,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('cancel_offline_saved_desc', 'Cancellation saved offline â€¢ Will sync automatically once connected.')
+                    t('cancel_offline_saved_desc', 'Cancellation saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -911,7 +915,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                                                     {t('processed_on', 'Processed On')}
                                                 </Text>
                                                 <Text style={[styles.processedValue, { color: theme.colors.textPrimary }]}>
-                                                    {formatDateDisplay(req.actioned_at || req.approved_at, 'standard')} â€¢ {formatTimeDisplay(req.actioned_at || req.approved_at)}
+                                                    {formatDateDisplay(req.actioned_at || req.approved_at, 'standard')} • {formatTimeDisplay(req.actioned_at || req.approved_at)}
                                                 </Text>
                                             </View>
                                         )}

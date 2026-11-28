@@ -6,6 +6,7 @@ import {
     Pressable,
     RefreshControl,
     Alert,
+    Linking,
 } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +14,8 @@ import { isToday, isYesterday, isThisWeek, isSameMonth, subMonths, parseISO, isV
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationApi, NotificationItem, CelebrantItem } from '../../../api/notification';
 import { queryKeys } from '../../../api/queryKeys';
+import { celebrationApi } from '../../../api/celebration';
+import { resolveNotificationRoute, navigateToAppRoute } from '../../../navigation/appRoutes';
 import { useAppTheme } from '../../../context/ThemeContext';
 import { useTranslation } from '../../../context/LanguageContext';
 import { AppText as Text } from '../../../components/AppText';
@@ -162,11 +165,9 @@ export const NotificationListScreen: React.FC<{ navigation: any }> = ({ navigati
 
     // 10-minute React Query Caching for Team Celebrations
     const { data: celebrations = [] } = useQuery<CelebrantItem[]>({
-        queryKey: queryKeys.notifications.celebrations,
-        queryFn: async () => {
-            const celebRes = await notificationApi.getCelebrations();
-            return Array.isArray(celebRes) ? celebRes : [];
-        },
+        // Same key and fetcher as the celebration screen, so the endpoint is fetched and persisted once
+        queryKey: queryKeys.celebrations.list,
+        queryFn: celebrationApi.getCelebrations,
         staleTime: 1000 * 60 * 10,
     });
 
@@ -236,7 +237,7 @@ export const NotificationListScreen: React.FC<{ navigation: any }> = ({ navigati
         setRefreshing(true);
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: queryKeys.notifications.list }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.notifications.celebrations }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.celebrations.list }),
         ]);
         setRefreshing(false);
     };
@@ -269,44 +270,20 @@ export const NotificationListScreen: React.FC<{ navigation: any }> = ({ navigati
         }
 
         const data = getNotifData(item);
-        const type = (item.type || '').toLowerCase();
-        const dataType = (data?.type || '').toLowerCase();
-        const isQuiz = type.includes('quiz') || dataType.includes('quiz');
-        const category = getNotificationCategory(item);
+        const route = resolveNotificationRoute(item.type, data);
 
-        if (isQuiz) {
-            const quizId = data?.quiz_id || data?.target_id || data?.id;
-            if (quizId) {
-                navigation.navigate('TakeQuiz', { quizId });
-            } else {
-                navigation.navigate('QuizList');
-            }
-        } else if (category === 'leave') {
-            navigation.navigate('LeaveList');
-        } else if (category === 'birthday' || category === 'anniversary' || type.includes('celebration')) {
-            const celebrantId = data?.celebrant_id || data?.employee_id || data?.user_id;
-            if (celebrantId) {
-                navigation.navigate('CelebrationWish', {
-                    id: celebrantId,
-                    celebrantId,
-                    type: category === 'anniversary' ? 'anniversary' : 'birthday',
-                });
-            } else {
-                navigation.navigate('CelebrationWish');
-            }
-        } else {
-            const targetAnnouncementId =
-                item.announcement_id ||
-                data?.announcement_id ||
-                data?.id ||
-                (typeof item.id === 'number' ? item.id : null);
-
-            navigation.navigate('AnnouncementDetail', {
-                id: targetAnnouncementId,
-                notificationId: item.id,
-                notification: item,
-            });
+        // Announcements open with the row attached, so the detail screen can render before its fetch
+        if (route?.kind === 'screen' && route.screen === 'AnnouncementDetail') {
+            route.params = { ...route.params, notificationId: item.id, notification: item };
         }
+        if (navigateToAppRoute(navigation, route, (url) => Linking.openURL(url).catch(() => {}))) return;
+
+        // No link and no known type: show the notification itself
+        navigation.navigate('AnnouncementDetail', {
+            id: item.announcement_id || data?.announcement_id,
+            notificationId: item.id,
+            notification: item,
+        });
     };
 
     const handleDeleteItem = (id: string | number) => {

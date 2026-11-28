@@ -1219,5 +1219,8 @@
     "your_wish_message": "Your Wish Message",
     "syncing_pending_actions": "Syncing {{count}} offline update(s)...",
     "offline_with_pending": "Offline Mode • {{count}} pending sync",
-    "offline_cached_mode": "Offline Mode • Working from cached data"
+    "offline_cached_mode": "Offline Mode • Working from cached data",
+    "more": "More",
+    "notices_total": "{{count}} notices",
+    "only_top_management_can_act": "Only Top Management can approve or reject this request"
 }

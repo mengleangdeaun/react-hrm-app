@@ -18,6 +18,7 @@ import { useTranslation } from '../../../context/LanguageContext';
 import { apiClient } from '../../../api/client';
 import { notificationApi } from '../../../api/notification';
 import { queryKeys } from '../../../api/queryKeys';
+import { resolveAppUrl, navigateToAppRoute } from '../../../navigation/appRoutes';
 import { AppText as Text } from '../../../components/AppText';
 import { AppMarkdown } from '../../../components/common/AppMarkdown';
 import {
@@ -260,9 +261,15 @@ export const AnnouncementDetailScreen: React.FC<{ route: any; navigation: any }>
                                 pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] },
                             ]}
                             onPress={() => {
-                                Linking.openURL(announcement.pwa_action_url).catch(() => {
+                                // In-app paths (/employee/leave …) open the screen; other sites open in the browser
+                                const opened = navigateToAppRoute(navigation, resolveAppUrl(announcement.pwa_action_url), (url) =>
+                                    Linking.openURL(url).catch(() => {
+                                        Alert.alert(t('error', 'Error'), t('unable_open_link', 'Unable to open link.'));
+                                    })
+                                );
+                                if (!opened) {
                                     Alert.alert(t('error', 'Error'), t('unable_open_link', 'Unable to open link.'));
-                                });
+                                }
                             }}
                             accessibilityRole="button"
                         >

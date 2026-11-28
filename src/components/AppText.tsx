@@ -54,6 +54,19 @@ function fastCheckKhmer(text?: any): boolean {
  */
 const MAX_SYSTEM_FONT_SCALE = 1.3;
 
+/** Map a style's numeric or named fontWeight to one of the four bundled font weights. */
+export function weightFromStyle(fontWeight: unknown): FontWeightVariant | undefined {
+    if (fontWeight === undefined || fontWeight === null) return undefined;
+    if (fontWeight === 'bold') return 'bold';
+    if (fontWeight === 'normal') return 'regular';
+    const n = Number(fontWeight);
+    if (!Number.isFinite(n)) return undefined;
+    if (n >= 700) return 'bold';
+    if (n >= 600) return 'semibold';
+    if (n >= 500) return 'medium';
+    return 'regular';
+}
+
 // Static memoized cache for standard base style allocations (eliminates Hermes GC sweeps)
 const baseStyleCache = new Map<string, any>();
 
@@ -162,8 +175,14 @@ const AppTextComponent: React.FC<AppTextProps> = ({
         resolvedLetterSpacing = token.letterSpacing;
     }
 
+    // Each weight is its own font file, so a `fontWeight` in `style` must pick the file. Left to the
+    // platform it renders Regular (or a faux bold), and Khmer text loses its weight entirely.
+    const styleWeight = weight ? undefined : weightFromStyle(flattenedStyle.fontWeight);
+
     const computedBaseStyle: any = {
-        fontFamily: flattenedStyle.fontFamily || resolvedFontFamily,
+        fontFamily: flattenedStyle.fontFamily || (styleWeight ? resolveFontFamily(styleWeight, isKhmer) : resolvedFontFamily),
+        // The family already carries the weight; a second fontWeight would make Android embolden it again
+        ...(styleWeight && !flattenedStyle.fontFamily ? { fontWeight: 'normal' } : {}),
         fontSize: finalFontSize,
         lineHeight: computedLineHeight,
         letterSpacing: resolvedLetterSpacing,

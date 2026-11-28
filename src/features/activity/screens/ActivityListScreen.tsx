@@ -410,9 +410,9 @@ export const ActivityListScreen: React.FC<{ navigation: any }> = ({ navigation }
     }, [infiniteData]);
 
     const onRefresh = useCallback(async () => {
+        // invalidateQueries already refetches the active list; a second refetch() would load every page twice
         await queryClient.invalidateQueries({ queryKey: queryKeys.activity.all });
-        refetch();
-    }, [queryClient, refetch]);
+    }, [queryClient]);
 
     const openFilterModal = () => {
         setDraftCategory(selectedCategory);
