@@ -62,6 +62,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.mjs\"",
     "doctor": "npx expo-doctor",
     "postinstall": "node postinstall.js",
     "build:apk": "eas build --platform android --profile production-apk",

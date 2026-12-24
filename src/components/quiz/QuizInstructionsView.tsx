@@ -24,7 +24,7 @@ export interface QuizInstructionsViewProps {
     onDecline: () => void;
     styles: any;
     theme: any;
-    t: (key: string, fallback?: string) => string;
+    t: (key: string, fallback?: string, params?: any) => string;
 }
 
 export const QuizInstructionsView: React.FC<QuizInstructionsViewProps> = React.memo(({
@@ -87,7 +87,7 @@ export const QuizInstructionsView: React.FC<QuizInstructionsViewProps> = React.m
                         <View style={styles.statBox}>
                             <Award color={primaryColor} size={16} />
                             <Text style={styles.statValue}>{totalPoints} {t('pts', 'Pts')}</Text>
-                            <Text style={styles.statLabel}>{t('pass_rate', `${passingPct}% Pass`)}</Text>
+                            <Text style={styles.statLabel}>{t('pass_rate', `${passingPct}% Pass`, { rate: passingPct })}</Text>
                         </View>
                     </View>
 
@@ -107,7 +107,7 @@ export const QuizInstructionsView: React.FC<QuizInstructionsViewProps> = React.m
                                     {t('time_limit_title', 'Time Limit')}
                                 </Text>
                                 <Text style={styles.ruleText}>
-                                    {t('duration_detail', `You will have ${Math.round((quizDuration || 0) / 60)} minutes to complete all questions. Auto-submission occurs when time expires.`)}
+                                    {t('duration_detail', `You will have ${Math.round((quizDuration || 0) / 60)} minutes to complete all questions. Auto-submission occurs when time expires.`, { duration: Math.round((quizDuration || 0) / 60) })}
                                 </Text>
                             </View>
                         </View>

@@ -16,7 +16,8 @@ import { useTranslation } from '../../../context/LanguageContext';
 import { useAttendanceGuard } from '../../../hooks/useAttendanceGuard';
 import { apiClient } from '../../../api/client';
 import { queryKeys } from '../../../api/queryKeys';
-import { formatTimeDisplay, parseDateOnly } from '../../../utils/dateTime';
+import { formatTimeDisplay, getTodayDateString, parseDateOnly } from '../../../utils/dateTime';
+import { dropPastAttendance } from '../../attendance/utils/optimisticAttendance';
 import { getDismissedBannerIds, dismissBannerId } from '../../../utils/storage';
 import { TimelineNode, QuickActionItem, AnnouncementItem, CelebrationItem } from '../types';
 
@@ -47,7 +48,8 @@ export function useDashboardData() {
 
     // Stale-while-revalidate offline-first bootstrap query
     const {
-        data: bootstrapData,
+        data: cachedBootstrap,
+        dataUpdatedAt,
         isLoading,
         isFetching,
         refetch,
@@ -60,6 +62,11 @@ export function useDashboardData() {
         staleTime: 1000 * 60 * 5, // 5 minutes
         gcTime: 1000 * 60 * 60 * 24 * 7, // 7 days offline retention
     });
+    const today = getTodayDateString();
+    const bootstrapData = useMemo(
+        () => dropPastAttendance(cachedBootstrap, dataUpdatedAt),
+        [cachedBootstrap, dataUpdatedAt, today]
+    );
 
     // Screen Focus Refresh.
     // A punch/leave/etc. invalidates this query, so a plain "refetch if stale" already guarantees

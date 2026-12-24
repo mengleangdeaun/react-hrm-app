@@ -1,5 +1,23 @@
-import { QueryClient } from '@tanstack/react-query';
+import { isToday } from 'date-fns';
+import type { QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../api/queryKeys';
+
+/**
+ * The cached bootstrap can be from an earlier day (first open of the morning, or no signal). Its
+ * punches are not today's: left in, yesterday's finished shift hides the scanner and blocks clock-in.
+ */
+export function dropPastAttendance(data: any, fetchedAt: number): any {
+    if (!data || !fetchedAt || isToday(fetchedAt)) return data;
+    const cleared = {
+        today_attendance: null,
+        clock_in_time: null,
+        session_1_out_time: null,
+        session_2_in_time: null,
+        clock_out_time: null,
+        today_shift: { ...(data.dashboard?.today_shift || data.today_shift), attendance_today: null, server_time: null },
+    };
+    return { ...data, ...cleared, dashboard: data.dashboard && { ...data.dashboard, ...cleared } };
+}
 
 /**
  * Optimistically seeds the React Query cache for Dashboard & Attendance
@@ -13,10 +31,12 @@ export function optimisticallyUpdateAttendance(
 ): void {
     const punchTime = serverTime || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
+    const fetchedAt = queryClient.getQueryState(queryKeys.dashboard.bootstrap)?.dataUpdatedAt ?? 0;
+
     queryClient.setQueryData(queryKeys.dashboard.bootstrap, (oldData: any) => {
         if (!oldData) return oldData;
         try {
-            const cloned = JSON.parse(JSON.stringify(oldData));
+            const cloned = JSON.parse(JSON.stringify(dropPastAttendance(oldData, fetchedAt)));
             const db = cloned.dashboard || cloned;
             const shiftObj = db.today_shift || cloned.today_shift || {};
             const att = shiftObj.attendance_today || db.today_attendance || {};

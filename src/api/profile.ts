@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, UPLOAD_TIMEOUT_MS } from './client';
 
 export interface ProfileData {
     id?: string | number;
@@ -78,6 +78,7 @@ export const profileApi = {
 
         const response = await apiClient.post('/employee-app/profile/avatar', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: UPLOAD_TIMEOUT_MS,
         });
         return response.data;
     },

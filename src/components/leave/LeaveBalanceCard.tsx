@@ -78,7 +78,7 @@ export const LeaveBalanceCard = memo(({ item, isSelected, t, onPress }: LeaveBal
             </View>
 
             <Text style={styles.balanceSub} numberOfLines={1}>
-                {t('used_days_of_total', `Used ${used} of ${allocated} days`)}
+                {t('used_days_of_total', `Used ${used} of ${allocated} days`, { used, total: allocated })}
             </Text>
         </Pressable>
     );

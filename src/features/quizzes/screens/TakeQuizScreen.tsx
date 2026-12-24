@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { quizApi, QuizQuestion, QuizAnswerPayload } from '../../../api/quiz';
+import { getApiErrorMessage } from '../../../api/client';
 import { useAppTheme } from '../../../context/ThemeContext';
 import { useTranslation } from '../../../context/LanguageContext';
 import { AppText as Text } from '../../../components/AppText';
@@ -56,19 +57,19 @@ const QuizCountdownBadge: React.FC<QuizCountdownBadgeProps> = React.memo(
         }, [initialSeconds]);
 
         useEffect(() => {
-            if (seconds <= 0) return;
+            if (initialSeconds <= 0) return;
+            // Count to a fixed deadline: timers pause in the background while the server keeps counting
+            const deadline = Date.now() + initialSeconds * 1000;
             const timer = setInterval(() => {
-                setSeconds((prev) => {
-                    if (prev <= 1) {
-                        clearInterval(timer);
-                        onExpireRef.current();
-                        return 0;
-                    }
-                    return prev - 1;
-                });
+                const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+                setSeconds(left);
+                if (left === 0) {
+                    clearInterval(timer);
+                    onExpireRef.current();
+                }
             }, 1000);
             return () => clearInterval(timer);
-        }, []);
+        }, [initialSeconds]);
 
         const isCriticalTime = seconds <= 60;
         const isWarningTime = seconds > 60 && seconds <= 180;
@@ -143,6 +144,8 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
     const idleIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const answersRef = useRef<QuizAnswerPayload[]>([]);
     const lastWarningTimeRef = useRef<number>(0);
+    /** Timer, idle, focus-lock and the Submit button can all fire at once: only one may submit. */
+    const submitLockRef = useRef<boolean>(false);
     const questionScrollRef = useRef<any>(null);
 
     useEffect(() => {
@@ -242,7 +245,7 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
                 setTabSwitchCount((prev) => {
                     const next = prev + 1;
                     if (next >= 3) {
-                        handleAutoSubmit('Test submitted automatically due to focus violation (left app 3 times).');
+                        autoSubmitRef.current?.('Test submitted automatically due to focus violation (left app 3 times).');
                         return next;
                     } else {
                         if (Platform.OS === 'web') {
@@ -271,11 +274,11 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
         if (!token) return;
         try {
             setLoading(true);
-            await quizApi.startQuiz(token).catch(() => null);
+            await quizApi.startQuiz(token);
             setStarted(true);
             setQuizRemainingSeconds(quizDuration);
         } catch (err) {
-            console.warn('Failed to start quiz session:', err);
+            Alert.alert(t('error', 'Error'), getApiErrorMessage(err, t('network_error_retry', 'Please check your connection and try again.')));
         } finally {
             setLoading(false);
         }
@@ -320,14 +323,15 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
     };
 
     const handleAutoSubmit = async (reasonMessage: string) => {
-        if (submitting || completed) return;
+        if (submitLockRef.current) return;
+        submitLockRef.current = true;
         setSubmitting(true);
         if (idleIntervalRef.current) clearInterval(idleIntervalRef.current);
 
         try {
             const raw = (answersRef.current && answersRef.current.length > 0) ? answersRef.current : answers;
             const finalAnswers = normalizePayloadAnswers(raw);
-            const res = await quizApi.submitQuiz(token!, finalAnswers).catch(() => null);
+            const res = await quizApi.submitQuiz(token!, finalAnswers);
             setCompleted(true);
             if (Platform.OS === 'web') {
                 window.alert(reasonMessage);
@@ -335,14 +339,28 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
                 Alert.alert('Quiz Submitted', reasonMessage);
             }
             navigation.replace('QuizResult', { token, score: res?.score, passed: res?.passed, quizTitle });
-        } catch (err) {
-            console.warn('Auto-submit failed:', err);
+        } catch (err: any) {
+            const status = err?.response?.status;
+            if (!status || status >= 500) {
+                // Not delivered. Leaving the screen here would throw the answers away.
+                submitLockRef.current = false;
+                Alert.alert(
+                    t('error', 'Error'),
+                    t('quiz_submit_offline', 'Your answers could not be sent. They are still here: check your connection and tap Submit.')
+                );
+                return;
+            }
             setCompleted(true);
-            navigation.replace('QuizList');
+            navigation.replace('QuizResult', { token, quizTitle });
         } finally {
             setSubmitting(false);
         }
     };
+    autoSubmitRef.current = handleAutoSubmit;
+
+    const handleTimerExpire = useCallback(() => {
+        autoSubmitRef.current?.('Time is up! Your quiz has been submitted automatically.');
+    }, []);
 
     // Calculate answered status for a given question
     const isQuestionAnswered = (qId: number, qType?: string) => {
@@ -366,11 +384,13 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
             unansweredCount > 0
                 ? t(
                       'confirm_submit_with_unanswered',
-                      `You have answered ${answeredCount} of ${totalCount} questions (${unansweredCount} unanswered). Are you sure you want to submit?`
+                      `You have answered ${answeredCount} of ${totalCount} questions (${unansweredCount} unanswered). Are you sure you want to submit?`,
+                      { answered: answeredCount, total: totalCount, unanswered: unansweredCount }
                   )
                 : t(
                       'confirm_submit_all_answered',
-                      `You have answered all ${totalCount} questions. Are you sure you want to submit your assessment?`
+                      `You have answered all ${totalCount} questions. Are you sure you want to submit your assessment?`,
+                      { total: totalCount }
                   );
 
         if (Platform.OS === 'web') {
@@ -391,7 +411,8 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
     };
 
     const submitManual = async () => {
-        if (submitting) return;
+        if (submitLockRef.current) return;
+        submitLockRef.current = true;
         setSubmitting(true);
         if (idleIntervalRef.current) clearInterval(idleIntervalRef.current);
 
@@ -407,6 +428,7 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
                 quizTitle,
             });
         } catch (err: any) {
+            submitLockRef.current = false;
             const errorMsg =
                 err?.response?.data?.message ||
                 err?.message ||
@@ -485,12 +507,6 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
         );
     }
 
-    autoSubmitRef.current = handleAutoSubmit;
-
-    const handleTimerExpire = useCallback(() => {
-        handleAutoSubmit('Time is up! Your quiz has been submitted automatically.');
-    }, []);
-
     return (
         <View style={[styles.safeArea, { paddingTop: insets.top }]}>
             <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
@@ -566,7 +582,7 @@ export const TakeQuizScreen: React.FC<{ route: any; navigation: any }> = ({
                         <View style={styles.progressSection}>
                             <View style={styles.progressTextRow}>
                                 <Text style={styles.progressCounterText}>
-                                    {t('question_count', `Question ${currentIdx + 1} of ${questions.length}`)}
+                                    {t('question_count', `Question ${currentIdx + 1} of ${questions.length}`, { current: currentIdx + 1, total: questions.length })}
                                 </Text>
                                 <Text style={styles.progressPctText}>
                                     {Math.round(((currentIdx + 1) / questions.length) * 100)}%

@@ -35,7 +35,7 @@ import { AppInput } from '../../../components/common/AppInput';
 import { ENV } from '../../../config/env';
 
 export const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-    const { login, isLoading } = useAuth();
+    const { login, isAuthenticating: isLoading } = useAuth();
     const { isDark, toggleTheme } = useAppTheme();
     const { t, locale, setLocale } = useTranslation();
     const { theme } = useUnistyles();

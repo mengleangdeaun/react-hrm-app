@@ -2,6 +2,8 @@ import { useMemo, useCallback, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
+import { dropPastAttendance } from '../features/attendance/utils/optimisticAttendance';
+import { getTodayDateString } from '../utils/dateTime';
 
 export interface ProactiveGuardStatus {
     require_reason: boolean;
@@ -18,7 +20,7 @@ export interface ReasonPresetItem {
 }
 
 export function useAttendanceGuard() {
-    const { data: bootstrapData } = useQuery({
+    const { data: cachedBootstrap, dataUpdatedAt } = useQuery({
         queryKey: queryKeys.dashboard.bootstrap,
         queryFn: async () => {
             const response = await apiClient.get('/employee-app/bootstrap');
@@ -26,6 +28,11 @@ export function useAttendanceGuard() {
         },
         staleTime: 1000 * 60 * 5,
     });
+    const today = getTodayDateString();
+    const bootstrapData = useMemo(
+        () => dropPastAttendance(cachedBootstrap, dataUpdatedAt),
+        [cachedBootstrap, dataUpdatedAt, today]
+    );
 
     const dashboard = bootstrapData?.dashboard || bootstrapData || {};
     const todayShiftMerged =
@@ -40,7 +47,6 @@ export function useAttendanceGuard() {
         dashboard?.today_attendance ||
         bootstrapData?.today_attendance ||
         null;
-    const checkResults = todayShiftMerged?.check_results || null;
     const reasonPresets: ReasonPresetItem[] = useMemo(() => {
         const rawPresets =
             todayShiftMerged?.reason_presets ??
@@ -75,15 +81,8 @@ export function useAttendanceGuard() {
             return { require_reason: false, type: null, minutes: 0 };
         }
 
-        // If backend already flagged require_reason in check_results
-        if (checkResults?.require_reason) {
-            return {
-                require_reason: true,
-                type: checkResults.type === 'early_departure' ? 'early_departure' : 'late',
-                minutes: checkResults.minutes || 0,
-            };
-        }
-
+        // `check_results` from the server is not used: it was true when fetched, so a copy cached right
+        // after clock-in would demand an early-departure reason at the end of a full shift.
         if (shift.is_working === false) {
             return { require_reason: false, type: null, minutes: 0 };
         }
@@ -149,7 +148,7 @@ export function useAttendanceGuard() {
         }
 
         return { require_reason: false, type: null, minutes: 0 };
-    }, [shift, shiftPhase, checkResults, isSplitShift, policy]);
+    }, [shift, shiftPhase, isSplitShift, policy]);
 
     // Active 30-second clock ticker ensures proactive warnings transition dynamically in real-time
     const [clockTick, setClockTick] = useState<Date>(() => new Date());

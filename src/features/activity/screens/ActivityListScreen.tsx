@@ -75,6 +75,9 @@ export const normalizeActivityImageUrl = (rawUrl?: string): string => {
     const trimmed = rawUrl.trim();
     if (!trimmed) return '';
 
+    // Photo of a report still waiting to sync: it only exists on this phone
+    if (trimmed.startsWith('file://')) return trimmed;
+
     // If it's already an absolute URL (e.g. Cloudflare R2: https://pub-xxx.r2.dev/... or http://...)
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
         // Rewrite loopback addresses from local dev Laravel (127.0.0.1 or localhost)
@@ -149,8 +152,7 @@ interface ActivityCardProps {
     cardImageWidth: number;
     savingUrl: string | null;
     onSaveImage: (url: string) => void;
-    onPreviewImage?: (url: string) => void;
-    onPreviewImages?: (images: string[], initialIndex: number) => void;
+    onPreviewImages: (images: string[], initialIndex: number) => void;
     theme: any;
     styles: any;
     t: (key: string, fallback?: string) => string;
@@ -161,7 +163,6 @@ const ActivityCard = memo(({
     cardImageWidth,
     savingUrl,
     onSaveImage,
-    onPreviewImage,
     onPreviewImages,
     theme,
     styles,
@@ -219,13 +220,7 @@ const ActivityCard = memo(({
                             <TouchableOpacity
                                 key={`${imgUri}-${idx}`}
                                 activeOpacity={0.9}
-                                onPress={() => {
-                                    if (onPreviewImages) {
-                                        onPreviewImages(displayImages, idx);
-                                    } else {
-                                        onPreviewImage?.(imgUri);
-                                    }
-                                }}
+                                onPress={() => onPreviewImages(displayImages, idx)}
                                 style={{ width: containerWidth, height: HERO_IMAGE_HEIGHT }}
                             >
                                 {imgLoadErrors[idx] ? (
@@ -446,7 +441,7 @@ export const ActivityListScreen: React.FC<{ navigation: any }> = ({ navigation }
         return months;
     };
 
-    const handleSaveImage = async (url: string) => {
+    const handleSaveImage = useCallback(async (url: string) => {
         if (!url) return;
         if (savingUrl) return;
 
@@ -470,8 +465,8 @@ export const ActivityListScreen: React.FC<{ navigation: any }> = ({ navigation }
         try {
             setSavingUrl(url);
 
-            // 1. Request Media Library permissions
-            const { status } = await MediaLibrary.requestPermissionsAsync();
+            // 1. Write-only access: the app adds photos and never reads the gallery
+            const { status } = await MediaLibrary.requestPermissionsAsync(true);
 
             // 2. Determine file extension and destination
             const rawExt = url.split('.').pop()?.split('?')[0]?.toLowerCase();
@@ -513,7 +508,7 @@ export const ActivityListScreen: React.FC<{ navigation: any }> = ({ navigation }
         } finally {
             setSavingUrl(null);
         }
-    };
+    }, [savingUrl, t]);
 
     const headerRight = (
         <View style={styles.headerRightGroup}>
@@ -612,7 +607,6 @@ export const ActivityListScreen: React.FC<{ navigation: any }> = ({ navigation }
                 cardImageWidth={cardImageWidth}
                 savingUrl={savingUrl}
                 onSaveImage={handleSaveImage}
-                onPreviewImage={(url) => handleOpenPreview([url], 0)}
                 onPreviewImages={handleOpenPreview}
                 theme={theme}
                 styles={styles}

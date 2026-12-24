@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useCallback } from 'react';
 import { AppState } from 'react-native';
-import { apiClient, AUTH_TOKEN_KEY } from '../api/client';
+import { format, isToday } from 'date-fns';
+import { apiClient, AUTH_TOKEN_KEY, USER_DATA_KEY } from '../api/client';
 import { storage } from '../utils/storage';
 import { onlineManager } from '@tanstack/react-query';
 import { offlineQueryClient } from './queryPersister';
@@ -17,6 +18,8 @@ export interface SyncAttachment {
 
 export interface SyncOperation {
     id: string;
+    /** Employee who made the change. Missing on operations queued by older app versions. */
+    userId?: string;
     type: 'attendance_punch' | 'leave_request' | 'activity_log' | 'day_off_request' | 'day_off_action' | string;
     endpoint: string;
     method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -49,9 +52,23 @@ const RETRY_MAX_DELAY_MS = 5 * 60 * 1000;
 
 type QueueListener = (items: SyncOperation[]) => void;
 type SyncingListener = (isSyncing: boolean) => void;
+type FailureListener = (op: DeadLetterOperation) => void;
 
 const queueListeners = new Set<QueueListener>();
 const syncingListeners = new Set<SyncingListener>();
+const failureListeners = new Set<FailureListener>();
+
+async function getCurrentUserId(): Promise<string | undefined> {
+    try {
+        const id = JSON.parse((await storage.getItem(USER_DATA_KEY)) || 'null')?.id;
+        return id == null ? undefined : String(id);
+    } catch {
+        return undefined;
+    }
+}
+
+/** The queue survives sign-out, so on a shared phone it can hold a colleague's operations. */
+const isOwnedBy = (op: SyncOperation, userId?: string) => !op.userId || op.userId === userId;
 
 function notifyQueueListeners(items: SyncOperation[]) {
     queueListeners.forEach((listener) => {
@@ -121,15 +138,16 @@ class SyncQueueManager {
      * Store a failed operation into the Dead Letter log for auditing
      */
     private async recordDeadLetter(op: SyncOperation, reason: string, statusCode?: number): Promise<void> {
+        const deadLetterItem: DeadLetterOperation = {
+            ...op,
+            failureReason: reason,
+            failedAt: new Date().toISOString(),
+            statusCode,
+        };
+        failureListeners.forEach((listener) => listener(deadLetterItem));
         try {
             const raw = await AsyncStorage.getItem(DEAD_LETTER_STORAGE_KEY);
             const current: DeadLetterOperation[] = raw ? JSON.parse(raw) : [];
-            const deadLetterItem: DeadLetterOperation = {
-                ...op,
-                failureReason: reason,
-                failedAt: new Date().toISOString(),
-                statusCode,
-            };
             current.unshift(deadLetterItem);
             // Cap to last 50 dead letters
             const capped = current.slice(0, 50);
@@ -137,6 +155,14 @@ class SyncQueueManager {
         } catch (e) {
             console.warn('[SyncQueue] Failed to record dead letter', e);
         }
+    }
+
+    /** Be told when a saved change is given up on. The user was promised it would sync. */
+    subscribeFailures(listener: FailureListener): () => void {
+        failureListeners.add(listener);
+        return () => {
+            failureListeners.delete(listener);
+        };
     }
 
     /**
@@ -175,6 +201,7 @@ class SyncQueueManager {
 
         const operation: SyncOperation = {
             id: `op_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+            userId: await getCurrentUserId(),
             type,
             endpoint,
             method,
@@ -223,6 +250,7 @@ class SyncQueueManager {
             } else if (op.type === 'leave_request' || op.endpoint.includes('leave')) {
                 offlineQueryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
                 offlineQueryClient.invalidateQueries({ queryKey: queryKeys.leave.all });
+                offlineQueryClient.invalidateQueries({ queryKey: queryKeys.leave.approvals });
                 offlineQueryClient.invalidateQueries({ queryKey: queryKeys.dashboard.bootstrap });
             } else if (op.type === 'activity_log' || op.endpoint.includes('activities')) {
                 offlineQueryClient.invalidateQueries({ queryKey: ['activities'] });
@@ -325,18 +353,27 @@ class SyncQueueManager {
 
             while (!halted) {
                 const queue = await this.getQueue();
-                const op = queue.find((item) => !attempted.has(item.id));
+                const userId = await getCurrentUserId();
+                const op = queue.find((item) => !attempted.has(item.id) && isOwnedBy(item, userId));
                 if (!op) break;
                 attempted.add(op.id);
 
                 const removeOp = () => this.mutateQueue((q) => q.filter((item) => item.id !== op.id));
 
-                try {
-                    await apiClient.request({
+                // The server files a punch under the day it arrives: sent the next morning, last night's
+                // clock-out would be saved as today's clock-in.
+                if (op.type === 'attendance_punch' && !isToday(new Date(op.createdAt))) {
+                    await this.recordDeadLetter(op, 'punch_sync_expired');
+                    await removeOp();
+                    continue;
+                }
+
+                const send = (payload: any, idempotencyKey: string) =>
+                    apiClient.request({
                         url: op.endpoint,
                         method: op.method,
-                        data: this.buildRequestData(op),
-                        headers: { 'X-Idempotency-Key': op.idempotencyKey },
+                        data: this.buildRequestData({ ...op, payload }),
+                        headers: { 'X-Idempotency-Key': idempotencyKey },
                         // Uploads over 2G/3G need far longer than the default API timeout
                         timeout: op.attachments && op.attachments.length > 0 ? 120000 : 30000,
                         transformRequest: op.isMultipart
@@ -350,6 +387,16 @@ class SyncQueueManager {
                               ]
                             : undefined,
                     });
+
+                try {
+                    const response = await send(op.payload, op.idempotencyKey);
+
+                    // 200 + require_reason means the server saved NOTHING: it judged the punch by its
+                    // arrival time and wants a reason. Nobody is here to ask, so state what happened.
+                    if (op.type === 'attendance_punch' && response.data?.require_reason && !op.payload?.reason) {
+                        const reason = `Scanned offline at ${format(new Date(op.createdAt), 'HH:mm')}, synced later`;
+                        await send({ ...op.payload, reason }, `${op.idempotencyKey}_reason`);
+                    }
 
                     // Successfully delivered to backend! Clean up attachments and invalidate cache
                     await removeOp();
@@ -447,13 +494,12 @@ export function useSyncQueue() {
     useEffect(() => {
         let isMounted = true;
 
-        syncQueue.getQueue().then((q) => {
-            if (isMounted) setPendingCount(q.length);
-        });
-
-        const qListener: QueueListener = (items) => {
-            if (isMounted) setPendingCount(items.length);
+        const qListener: QueueListener = async (items) => {
+            const userId = await getCurrentUserId();
+            if (isMounted) setPendingCount(items.filter((op) => isOwnedBy(op, userId)).length);
         };
+
+        syncQueue.getQueue().then(qListener);
 
         const sListener: SyncingListener = (syncing) => {
             if (isMounted) setIsSyncing(syncing);

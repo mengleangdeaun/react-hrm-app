@@ -11,7 +11,7 @@ const getApiUrl = () => {
 
 export const ENV = {
     API_URL: getApiUrl(),
-    APP_NAME: process.env.EXPO_PUBLIC_APP_NAME || 'HRMS Mobile App',
+    APP_NAME: process.env.EXPO_PUBLIC_APP_NAME || 'SCCG Mobile App',
     DEFAULT_LATITUDE: Number(process.env.EXPO_PUBLIC_DEFAULT_LATITUDE) || 11.5564,
     DEFAULT_LONGITUDE: Number(process.env.EXPO_PUBLIC_DEFAULT_LONGITUDE) || 104.9282,
     GEOFENCE_RADIUS_METERS: Number(process.env.EXPO_PUBLIC_GEOFENCE_RADIUS_METERS) || 100,
