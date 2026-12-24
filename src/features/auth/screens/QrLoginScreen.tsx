@@ -21,7 +21,7 @@ export const QrLoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
     const [scanned, setScanned] = useState(false);
     const isProcessingRef = useRef(false);
 
-    const { loginWithQr, isLoading } = useAuth();
+    const { loginWithQr, isAuthenticating: isLoading } = useAuth();
     const { t } = useTranslation();
 
     useEffect(() => {

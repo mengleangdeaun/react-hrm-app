@@ -21,7 +21,10 @@ export interface AuthApiError extends Error {
 interface AuthContextType {
     user: User | null;
     token: string | null;
+    /** Stored credentials are being read, or a sign-out is running: the navigator is not mounted. */
     isLoading: boolean;
+    /** A login request is in flight. Kept apart from isLoading, which would unmount the login screen mid-request. */
+    isAuthenticating: boolean;
     hasCompletedOnboarding: boolean;
     login: (credentials: { email?: string; password?: string; pin?: string }, force?: boolean) => Promise<void>;
     loginWithQr: (qrPayload: string, force?: boolean) => Promise<void>;
@@ -35,6 +38,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [user, setUser] = useState<User | null>(null);
     const [token, setToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
     const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(false);
 
     useEffect(() => {
@@ -45,6 +49,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const unsubscribe = authEvents.subscribeUnauthorized(() => {
             setToken(null);
             setUser(null);
+            // The next person to sign in on this phone must not see this employee's cached data
+            clearOfflineQueryCache();
         });
 
         return () => {
@@ -83,9 +89,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await storage.setItem(USER_DATA_KEY, JSON.stringify(newUser));
         setToken(newToken);
         setUser(newUser);
-
-        // Instantly drain any pending offline sync operations on fresh authentication
-        syncQueue.processQueue().catch((e) => console.warn('[AuthContext] Error draining queue post-login:', e));
     };
 
     const parseUserResponse = (rawData: any, fallbackEmail?: string): { newToken: string; newUser: User } => {
@@ -121,7 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const login = async (credentials: { email?: string; password?: string; pin?: string }, force: boolean = false) => {
-        setIsLoading(true);
+        setIsAuthenticating(true);
         const isForce = force === true;
         try {
             const deviceId = await getDeviceId();
@@ -146,12 +149,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const { newToken, newUser } = parseUserResponse(responseData, credentials.email);
             await saveAuthData(newToken, newUser);
         } finally {
-            setIsLoading(false);
+            setIsAuthenticating(false);
         }
     };
 
     const loginWithQr = async (rawQrInput: string, force: boolean = false) => {
-        setIsLoading(true);
+        setIsAuthenticating(true);
         const isForce = force === true;
         try {
             const parsed = extractEmployeeQrPayload(rawQrInput);
@@ -180,7 +183,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const { newToken, newUser } = parseUserResponse(responseData);
             await saveAuthData(newToken, newUser);
         } finally {
-            setIsLoading(false);
+            setIsAuthenticating(false);
         }
     };
 
@@ -188,8 +191,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsLoading(true);
         try {
             // 1. Notify backend to revoke session token (attempt employee-app then attendance prefix)
-            apiClient.post('/employee-app/logout')
-                .catch(() => apiClient.post('/attendance/logout'))
+            // The token is erased below before the request interceptor runs, so it is attached here.
+            const auth = { headers: { Authorization: `Bearer ${token}` } };
+            apiClient.post('/employee-app/logout', undefined, auth)
+                .catch(() => apiClient.post('/attendance/logout', undefined, auth))
                 .catch(() => {});
 
             // 2. Clear query caches (memory + disk). Offline mutation queue is preserved by default
@@ -219,12 +224,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isLoading,
+        isAuthenticating,
         hasCompletedOnboarding,
         login,
         loginWithQr,
         completeOnboarding,
         logout,
-    }), [user, token, isLoading, hasCompletedOnboarding]);
+    }), [user, token, isLoading, isAuthenticating, hasCompletedOnboarding]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

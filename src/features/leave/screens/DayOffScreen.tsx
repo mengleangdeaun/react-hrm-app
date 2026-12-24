@@ -170,7 +170,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('day_off_offline_saved_desc', 'Day-off request saved offline â€¢ Will sync automatically once connected.')
+                    t('day_off_offline_saved_desc', 'Day-off request saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -191,7 +191,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 await syncQueue.enqueue(
                     'day_off_approve',
                     `/employee-app/day-off-requests/${id}/approve`,
-                    'PUT',
+                    'POST',
                     undefined,
                     { description: `Approve Day-Off Request #${id}` }
                 );
@@ -205,7 +205,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                     await syncQueue.enqueue(
                         'day_off_approve',
                         `/employee-app/day-off-requests/${id}/approve`,
-                        'PUT',
+                        'POST',
                         undefined,
                         { description: `Approve Day-Off Request #${id}` }
                     );
@@ -225,7 +225,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('approve_offline_saved_desc', 'Approval saved offline â€¢ Will sync automatically once connected.')
+                    t('approve_offline_saved_desc', 'Approval saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -246,8 +246,8 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 await syncQueue.enqueue(
                     'day_off_reject',
                     `/employee-app/day-off-requests/${id}/reject`,
-                    'PUT',
-                    { reason },
+                    'POST',
+                    { rejection_reason: reason },
                     { description: `Reject Day-Off Request #${id}` }
                 );
                 return { isOffline: true, id, reason };
@@ -260,8 +260,8 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                     await syncQueue.enqueue(
                         'day_off_reject',
                         `/employee-app/day-off-requests/${id}/reject`,
-                        'PUT',
-                        { reason },
+                        'POST',
+                        { rejection_reason: reason },
                         { description: `Reject Day-Off Request #${id}` }
                     );
                     return { isOffline: true, id, reason };
@@ -282,7 +282,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('reject_offline_saved_desc', 'Rejection saved offline â€¢ Will sync automatically once connected.')
+                    t('reject_offline_saved_desc', 'Rejection saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -336,7 +336,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                 });
                 Alert.alert(
                     t('saved_offline', 'Saved Offline'),
-                    t('cancel_offline_saved_desc', 'Cancellation saved offline â€¢ Will sync automatically once connected.')
+                    t('cancel_offline_saved_desc', 'Cancellation saved offline • Will sync automatically once connected.')
                 );
                 return;
             }
@@ -911,7 +911,7 @@ export const DayOffScreen: React.FC<{ navigation: any; route?: any }> = ({ navig
                                                     {t('processed_on', 'Processed On')}
                                                 </Text>
                                                 <Text style={[styles.processedValue, { color: theme.colors.textPrimary }]}>
-                                                    {formatDateDisplay(req.actioned_at || req.approved_at, 'standard')} â€¢ {formatTimeDisplay(req.actioned_at || req.approved_at)}
+                                                    {formatDateDisplay(req.actioned_at || req.approved_at, 'standard')} • {formatTimeDisplay(req.actioned_at || req.approved_at)}
                                                 </Text>
                                             </View>
                                         )}

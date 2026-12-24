@@ -366,7 +366,7 @@ export const CreateActivityScreen: React.FC<{ navigation: any }> = ({ navigation
                 attachments,
                 (curr, total) => {
                     setSubmittingStatus(
-                        t('optimizing_photo_count', `Optimizing photo ${curr} of ${total}...`)
+                        t('optimizing_photo_count', `Optimizing photo ${curr} of ${total}...`, { curr, total })
                     );
                 }
             );
@@ -603,7 +603,7 @@ export const CreateActivityScreen: React.FC<{ navigation: any }> = ({ navigation
                                 <View style={styles.previewSection}>
                                     <View style={styles.previewHeaderRow}>
                                         <Text style={styles.previewTitle}>
-                                            {t('attached_photos_count', `Attached Photos (${attachments.length})`)}
+                                            {t('attached_photos_count', `Attached Photos (${attachments.length})`, { count: attachments.length })}
                                         </Text>
                                         {isOptimizing && (
                                             <View style={styles.optimizingBadge}>

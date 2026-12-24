@@ -433,8 +433,8 @@ export const CelebrationWishScreen: React.FC<{ navigation: any; route: any }> = 
                                         ? t('birthday_status', 'Leveling up today! 🎂')
                                         : t('anniversary_status', '{{milestone}} Completed! 🎊', { milestone: selectedCelebrant.milestone || 'Milestone' })
                                     : isBirthday
-                                    ? t('happy_birthday_celebration', `Happy Birthday, ${selectedCelebrant.name}! 🎂`)
-                                    : t('happy_anniversary_celebration', `Happy Work Anniversary, ${selectedCelebrant.name}! 🎊`)}
+                                    ? t('happy_birthday_celebration', `Happy Birthday, ${selectedCelebrant.name}! 🎂`, { name: selectedCelebrant.name })
+                                    : t('happy_anniversary_celebration', `Happy Work Anniversary, ${selectedCelebrant.name}! 🎊`, { name: selectedCelebrant.name })}
                             </Text>
                             <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
                                 {selectedCelebrant.designation || selectedCelebrant.department || t('valued_team_member', 'Valued Team Member')}

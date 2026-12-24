@@ -22,7 +22,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { leaveApi, LeaveBalance, LeaveRequest } from '../../../api/leave';
 import { queryKeys } from '../../../api/queryKeys';
 import { syncQueue } from '../../../offline/syncQueue';
-import { isNetworkError } from '../../../api/client';
+import { getApiErrorMessage, isNetworkError } from '../../../api/client';
 import {
     Plus,
     CheckCircle2,
@@ -223,7 +223,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                         isOfflineFallback = true;
                     } else {
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-                        Alert.alert(t('error', 'Error'), networkErr?.message || t('fail_cancel_leave', 'Failed to cancel leave request.'));
+                        Alert.alert(t('error', 'Error'), getApiErrorMessage(networkErr, t('fail_cancel_leave', 'Failed to cancel leave request.')));
                         return;
                     }
                 }
@@ -240,8 +240,14 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
 
                 // Optimistically mark as cancelled in local query cache
                 queryClient.setQueryData(queryKeys.leave.requests('my_requests'), (old: any) => {
-                    if (!Array.isArray(old)) return old;
-                    return old.map((item: LeaveRequest) => (item.id === id ? { ...item, status: 'cancelled' } : item));
+                    if (!Array.isArray(old?.pages)) return old;
+                    return {
+                        ...old,
+                        pages: old.pages.map((page: any) => ({
+                            ...page,
+                            items: page.items.map((item: LeaveRequest) => (item.id === id ? { ...item, status: 'cancelled' } : item)),
+                        })),
+                    };
                 });
 
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
@@ -298,7 +304,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                         isOfflineFallback = true;
                     } else {
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-                        Alert.alert(t('error', 'Error'), networkErr?.message || t('fail_approve_leave', 'Failed to approve leave request.'));
+                        Alert.alert(t('error', 'Error'), getApiErrorMessage(networkErr, t('fail_approve_leave', 'Failed to approve leave request.')));
                         return;
                     }
                 }
@@ -308,7 +314,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                 await syncQueue.enqueue(
                     'leave_approve',
                     `/employee-app/leave-requests/${id}/approve`,
-                    'PUT',
+                    'POST',
                     undefined,
                     { description: `Approve Leave Request #${id}` }
                 );
@@ -389,7 +395,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                 await syncQueue.enqueue(
                     'leave_reject',
                     `/employee-app/leave-requests/${rejectingItem.id}/reject`,
-                    'PUT',
+                    'POST',
                     { rejection_reason: rejectionReason },
                     { description: `Reject Leave Request #${rejectingItem.id}` }
                 );
@@ -425,7 +431,7 @@ export const LeaveListScreen: React.FC<{ navigation: any }> = ({ navigation }) =
             Alert.alert(t('rejected', 'Rejected'), t('leave_rejected_desc', 'Leave request has been rejected.'));
         } catch (err: any) {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-            Alert.alert(t('error', 'Error'), err?.message || t('fail_reject_leave', 'Failed to reject leave request.'));
+            Alert.alert(t('error', 'Error'), getApiErrorMessage(err, t('fail_reject_leave', 'Failed to reject leave request.')));
         } finally {
             setIsSubmittingReject(false);
         }

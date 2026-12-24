@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, UPLOAD_TIMEOUT_MS } from './client';
 
 export interface CelebrantItem {
     id: number | string;
@@ -93,6 +93,7 @@ export const celebrationApi = {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
+                timeout: UPLOAD_TIMEOUT_MS,
             });
             return response.data;
         }

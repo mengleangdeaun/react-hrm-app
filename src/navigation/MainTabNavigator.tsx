@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Pressable, Platform } from 'react-native';
+import { Alert, View, Pressable, Platform } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { AppText as Text } from '../components/AppText';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -24,6 +24,7 @@ import { useAttendanceGuard } from '../hooks/useAttendanceGuard';
 import { useTranslation } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
+import { syncQueue } from '../offline/syncQueue';
 
 // Screens
 // Only the first screen of each tab is imported eagerly. Everything else is resolved through
@@ -374,6 +375,20 @@ const renderTabBar = (props: any) => <MemoizedCustomTabBar {...props} />;
 
 export function MainTabNavigator() {
     const { theme } = useUnistyles();
+    const { t } = useTranslation();
+
+    React.useEffect(() => {
+        const unsubscribe = syncQueue.subscribeFailures((op) => {
+            Alert.alert(
+                t('offline_item_failed', 'Could Not Sync'),
+                `${op.description || op.type}\n\n${t(op.failureReason, op.failureReason)}`
+            );
+        });
+        // Signed in (fresh login or cold start): send whatever was saved offline last time
+        syncQueue.processQueue().catch(() => {});
+        return unsubscribe;
+    }, [t]);
+
     return (
         <Tab.Navigator
             tabBar={renderTabBar}

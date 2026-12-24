@@ -214,7 +214,7 @@ export const SubordinateNoticesScreen: React.FC<{ navigation: any }> = ({ naviga
             {/* Horizontal Subordinates Selector */}
             {subordinates.length > 0 && (
                 <View style={styles.subordinateSection}>
-                    <Text style={styles.sectionLabel}>{t('team_members_count', `Team Members (${subordinates.length})`)}</Text>
+                    <Text style={styles.sectionLabel}>{t('team_members_count', `Team Members (${subordinates.length})`, { count: subordinates.length })}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.subordinateCarousel}>
                         <Pressable
                             style={({ pressed }: { pressed: boolean }) => [
